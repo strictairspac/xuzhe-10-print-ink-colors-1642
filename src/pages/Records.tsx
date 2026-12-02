@@ -31,6 +31,6 @@ export default function Records() {
       </div>
       <RecordTable items={visible} fields={fields} editable={editable} onEdit={setEdited} />
     </section>
-    {edited && editable && <RecordEditor source={edited} onSave={workspace.save} onRemove={workspace.remove} onClose={() => setEdited(undefined)} />}
+    {edited && editable && <RecordEditor key={edited.id || 'new'} source={edited} onSave={workspace.save} onRemove={workspace.remove} onClose={() => setEdited(undefined)} />}
   </main>
 }

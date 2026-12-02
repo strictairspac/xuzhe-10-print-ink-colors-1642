@@ -14,12 +14,17 @@ export default function Workbench() {
   const [scenarioIndex, setScenario] = useState(0)
   const [values, setValues] = useState({ ...scenarios[0].values })
   const [excluded, setExcluded] = useState<string[]>([])
+  const [note, setNote] = useState('')
   const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
   const run = runs[0]
+  const order = workspace.orderViews().find(view => view.run.id === run?.id)
+  const orderLabel = !order ? '' : order.handoff.signedAt ? '已签发' : order.status === 'invalid' ? '待签失效' : '待签发'
   function choose(index: number) {
     setScenario(index)
     setValues({ ...scenarios[index].values })
     setError('')
+    setMessage('')
   }
   function toggle(id: string) {
     setExcluded(excluded.includes(id) ? excluded.filter(value => value !== id) : [...excluded, id])
@@ -29,6 +34,7 @@ export default function Workbench() {
     <div className="work-grid">
       <form className="panel" noValidate onSubmit={event => {
         event.preventDefault()
+        setMessage('')
         setError(workspace.run(values, scenarios[scenarioIndex].name, items.filter(item => !excluded.includes(item.id)).map(item => item.id)))
       }}>
         <h2>演算方案</h2><ScenarioPicker active={scenarioIndex} onChoose={choose} />
@@ -44,7 +50,25 @@ export default function Workbench() {
         </div>
         {error && <p className="feedback" role="alert">{error}</p>}
       </form>
-      {run ? <ResultPanel result={run.result} /> : <section className="panel"><h2>等待演算</h2><p>{meta.method}</p></section>}
+      {run ? <div className="result-stack">
+        <ResultPanel result={run.result} />
+        <section className="panel">
+          <h2>{meta.handoff}</h2>
+          {order && <p><small>这张样单当前状态：{orderLabel}。交接说明可在印房样单页复核修改。</small></p>}
+          <label className="field"><span>交接说明</span>
+            <textarea rows={2} disabled={role === 'reader' || Boolean(order?.handoff.signedAt)} value={note} onChange={event => setNote(event.target.value)} />
+          </label>
+          <div className="actions action-row">
+            <Button disabled={role === 'reader' || Boolean(order?.handoff.signedAt)} onClick={() => {
+              const result = workspace.prepare(run.id, note)
+              if (result) setError(result)
+              else { setError(''); setMessage(order ? '样单交接说明已更新。' : '待签样单已保存，可交给复核员。') }
+            }}>{meta.handoff}</Button>
+          </div>
+          {message && <p className="feedback" role="status">{message}</p>}
+          {error && <p className="feedback" role="alert">{error}</p>}
+        </section>
+      </div> : <section className="panel"><h2>等待演算</h2><p>{meta.method}</p></section>}
     </div>
   </main>
 }

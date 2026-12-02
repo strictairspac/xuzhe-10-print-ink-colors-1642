@@ -1,4 +1,4 @@
-import type { Item, Parameters, Result } from '../core/types'
+import type { Item, Parameters, Result, Snapshot } from '../core/types'
 
 type Lab = { l: number; a: number; b: number }
 
@@ -18,6 +18,45 @@ function contrast(x: Lab, y: Lab) {
   const a = reflectance(x.l)
   const b = reflectance(y.l)
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+}
+
+export function measureKey(item: Item) {
+  const { kind, stock, l, a, b } = item.values
+  return JSON.stringify([item.id, kind, stock, l, a, b])
+}
+
+function sameMeasure(before: Item, after: Item) {
+  return measureKey(before) === measureKey(after)
+}
+
+export type OrderAssessment = {
+  /** ready：原选样未动；invalid：原选样中的同批底纸或候选墨样已变动。 */
+  status: 'ready' | 'invalid'
+  /** 仍在库的原选样记录，按原选样顺序排列。 */
+  items: Item[]
+  /** 按原选样（原记录号与原参数）对当前实测值的重算结果。 */
+  result: Result
+}
+
+/**
+ * 按原选样复核一份演算。只有同一底纸批次、且属于原选样的底纸与墨样发生实测变动
+ * （改值、改批次、改角色或删除）才判为失效；别批记录和其他字段的改动不影响签发。
+ */
+export function assessOrder(run: Snapshot, items: Item[]): OrderAssessment {
+  const stock = run.parameters.stock
+  const byId = new Map(items.map(item => [item.id, item]))
+  const selection = run.items
+  const remaining = selection.map(item => byId.get(item.id)).filter((item): item is Item => Boolean(item))
+  const relevant = selection.filter(item => item.values.stock === stock && (item.values.kind === '底纸' || item.values.kind === '墨样'))
+  const changed = relevant.some(item => {
+    const now = byId.get(item.id)
+    return !now || !sameMeasure(item, now)
+  })
+  return {
+    status: changed ? 'invalid' : 'ready',
+    items: remaining,
+    result: evaluate(remaining, run.parameters),
+  }
 }
 
 export function evaluate(items: Item[], parameters: Parameters): Result {
@@ -55,5 +94,6 @@ export function evaluate(items: Item[], parameters: Parameters): Result {
     ],
     findings,
     plot: { title: '墨样与设计稿的 CIE76 色差', unit: 'ΔE', variant: 'bars', marks: ink.map(row => ({ label: row.item.name, value: Number(row.distance.toFixed(2)), limit: tolerance, group: row.item.group })) },
+    feasible: Boolean(selected),
   }
 }
